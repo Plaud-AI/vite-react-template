@@ -1,0 +1,102 @@
+# Plaud-AI default gitleaks config.
+#
+# Place this file at the repo root (named `.gitleaks.toml`). The PR scan
+# workflow (.github/workflows/secret-scan-pr.yml) reads it via --config.
+#
+# Strategy:
+#   - Inherit upstream gitleaks ruleset (covers AWS, GitHub, Slack, Stripe,
+#     OpenAI, Sentry, Twilio, Mailgun, JWT, generic high-entropy strings, etc.)
+#   - Add Plaud-wide allowlists for known noisy paths (lockfiles, fixtures)
+#     and placeholder values that appear in real code.
+#
+# Adding a new allowlist entry counts as a security change — open a PR and
+# explain WHY this path/regex/commit is safe. Do not paste raw secrets in
+# the description; reference the commit hash instead.
+
+title = "Plaud-AI gitleaks config"
+
+[extend]
+useDefault = true
+
+# -- Lockfiles --------------------------------------------------------------
+# Lockfiles contain package URLs and sha256 hashes that gitleaks/trufflehog
+# regularly mistake for Sentry / generic tokens. Real leaks via lockfiles
+# happen only for private-registry URLs, which we ban at the registry layer
+# (use a registry proxy, not embedded creds).
+[[allowlists]]
+description = "Dependency lockfiles"
+paths = [
+    '''(^|/)pnpm-lock\.ya?ml$''',
+    '''(^|/)package-lock\.json$''',
+    '''(^|/)yarn\.lock$''',
+    '''(^|/)poetry\.lock$''',
+    '''(^|/)uv\.lock$''',
+    '''(^|/)Cargo\.lock$''',
+    '''(^|/)go\.sum$''',
+    '''(^|/)composer\.lock$''',
+    '''(^|/)Gemfile\.lock$''',
+    '''(^|/)Pipfile\.lock$''',
+    '''(^|/)mix\.lock$''',
+]
+
+# -- Test fixtures, examples, docs ------------------------------------------
+# Stuff in these locations is expected to contain fake credentials.
+[[allowlists]]
+description = "Test fixtures, examples, docs"
+paths = [
+    '''(^|/)testdata/''',
+    '''(^|/)fixtures?/''',
+    '''(^|/)__fixtures__/''',
+    '''(^|/)__mocks__/''',
+    '''(^|/)examples?/''',
+    '''(^|/)docs?/''',
+    '''(^|/)samples?/''',
+    '''\.(test|spec)\.(js|ts|tsx|jsx|py|go|rb|java|kt|swift)$''',
+]
+
+# -- Build artifacts and generated output -----------------------------------
+[[allowlists]]
+description = "Build artifacts and generated output"
+paths = [
+    '''(^|/)dist/''',
+    '''(^|/)build/''',
+    '''(^|/)out/''',
+    '''(^|/)\.next/''',
+    '''(^|/)\.nuxt/''',
+    '''(^|/)node_modules/''',
+    '''(^|/)vendor/''',
+    '''(^|/)target/''',
+    '''(^|/)\.gradle/''',
+    '''\.min\.(js|css)$''',
+    '''\.map$''',
+]
+
+# -- Placeholder and obvious-fake values ------------------------------------
+[[allowlists]]
+description = "Obvious placeholder values"
+regexes = [
+    '''(?i)\b(example|placeholder|dummy|fake|sample|your[-_]?(api[-_]?key|token|secret)|insert[-_]?your)\b''',
+    '''^(x{4,}|a{4,}|0{4,}|1{4,})$''',
+    '''123456(78)?9?0?''',
+    '''(?i)changeme|todo|fixme|tbd''',
+]
+
+# -- Vendor-provided test keys (publishable by design) ----------------------
+# These are documented test keys from the vendor; safe to commit.
+[[allowlists]]
+description = "Vendor-published test keys (not real credentials)"
+regexes = [
+    '''sk_test_[A-Za-z0-9]+''',          # Stripe test secret key (sandbox only)
+    '''pk_test_[A-Za-z0-9]+''',          # Stripe test publishable key
+    '''AKIAIOSFODNN7EXAMPLE''',          # AWS docs example access key id
+    '''wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY''',  # AWS docs example secret
+]
+
+# -- High-entropy generic detector tuning -----------------------------------
+# Disable / tune the generic-secret rule that produces the bulk of false
+# positives on hex strings, base64 blobs, UUIDs, etc.
+[[rules]]
+id = "generic-api-key"
+description = "Disabled — too noisy without verification; relies on context."
+keywords = []
+regex = '''^$'''  # match nothing
